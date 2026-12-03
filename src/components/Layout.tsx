@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../lib/auth'
 import { authService } from '../services/auth'
@@ -13,6 +13,20 @@ export function Layout() {
   const [userInfo, setUserInfo] = useState<UserDto | null>(null)
   const [loadingInfo, setLoadingInfo] = useState(false)
   const [infoError, setInfoError] = useState('')
+  const [sidebarVisible, setSidebarVisible] = useState(true)
+
+  useEffect(() => {
+    let previousScrollY = window.scrollY
+
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY
+      setSidebarVisible(currentScrollY <= 80 || currentScrollY < previousScrollY)
+      previousScrollY = currentScrollY
+    }
+
+    window.addEventListener('scroll', handleScroll, { passive: true })
+    return () => window.removeEventListener('scroll', handleScroll)
+  }, [])
 
   const openUserInfo = async () => {
     setShowUserModal(true)
@@ -38,7 +52,10 @@ export function Layout() {
 
   return (
     <div className={`app-shell${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
-      <aside className="sidebar">
+      <aside
+        className={`sidebar${sidebarVisible ? '' : ' sidebar-hidden'}`}
+        aria-hidden={!sidebarVisible}
+      >
         <div className="brand-row">
           <BrandLogo />
           <button

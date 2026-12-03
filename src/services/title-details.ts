@@ -46,6 +46,26 @@ export interface TitleDetail {
   backdropUrl: string | null
 }
 
+function saveMetadata(path: string, detail: TitleDetail, metadataProvider: 'tmdb' | 'manual'): Promise<void> {
+  return api.put<void>('/poster/by-path', {
+    path,
+    title: detail.title ?? '',
+    posterUrl: detail.posterUrl ?? '',
+    year: detail.year != null ? String(detail.year) : '',
+    genres: detail.genres ?? '',
+    voteAverage: detail.voteAverage != null ? String(detail.voteAverage) : '',
+    titleOriginal: detail.titleOriginal ?? '',
+    overview: detail.overview ?? '',
+    cast: detail.cast ?? '',
+    castMembers: JSON.stringify(detail.castMembers ?? []),
+    directors: detail.directors ?? '',
+    mediaType: detail.mediaType ?? '',
+    backdropUrl: detail.backdropUrl ?? '',
+    tmdbId: detail.tmdbId != null ? String(detail.tmdbId) : '',
+    metadataProvider,
+  })
+}
+
 export const titleDetailsService = {
   async search(query: string, path?: string): Promise<TitleDetail | null> {
     const res = await api.get<TitleDetail | null>('/tmdb/search', {
@@ -60,44 +80,13 @@ export const titleDetailsService = {
     return api.get<TitleDetail>('/tmdb/series', { query: { tmdbId: String(tmdbId) } })
   },
   savePoster(path: string, detail: TitleDetail): Promise<void> {
-    console.log('Saving poster for path:', path, 'with detail:', detail)
-    
-    return api.put<void>('/poster/by-path', {
-      path,
-      title: detail.title ?? '',
-      posterUrl: detail.posterUrl ?? '',
-      year: detail.year != null ? String(detail.year) : '',
-      genres: detail.genres ?? '',
-      voteAverage: detail.voteAverage != null ? String(detail.voteAverage) : '',
-      titleOriginal: detail.titleOriginal ?? '',
-      overview: detail.overview ?? '',
-      cast: detail.cast ?? '',
-      castMembers: JSON.stringify(detail.castMembers ?? []),
-      directors: detail.directors ?? '',
-      mediaType: detail.mediaType ?? '',
-      backdropUrl: detail.backdropUrl ?? '',
-      tmdbId: detail.tmdbId != null ? String(detail.tmdbId) : '',
-      metadataProvider: detail.tmdbId != null ? 'tmdb' : 'local',
-    })
+    return saveMetadata(path, detail, 'manual')
+  },
+  saveDiscoveredMetadata(path: string, detail: TitleDetail): Promise<void> {
+    return saveMetadata(path, detail, 'tmdb')
   },
   updateMetadata(path: string, detail: TitleDetail): Promise<void> {
-    return api.put<void>('/poster/by-path', {
-      path,
-      title: detail.title,
-      titleOriginal: detail.titleOriginal,
-      year: detail.year != null ? String(detail.year) : '',
-      genres: detail.genres,
-      voteAverage: detail.voteAverage != null ? String(detail.voteAverage) : '',
-      overview: detail.overview,
-      cast: detail.cast,
-      castMembers: JSON.stringify(detail.castMembers ?? []),
-      directors: detail.directors,
-      mediaType: detail.mediaType,
-      posterUrl: detail.posterUrl ?? '',
-      backdropUrl: detail.backdropUrl ?? '',
-      tmdbId: detail.tmdbId != null ? String(detail.tmdbId) : '',
-      metadataProvider: 'manual',
-    })
+    return saveMetadata(path, detail, 'manual')
   },
   searchList(query: string): Promise<TitleDetail[]> {
     return api.get<TitleDetail[]>('/tmdb/search-list', { query: { q: query } })

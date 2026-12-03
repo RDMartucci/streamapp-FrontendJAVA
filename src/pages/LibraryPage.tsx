@@ -401,6 +401,67 @@ export function LibraryPage() {
           : 'Película'
     : ''
   const hasLibraryStatus = Boolean(scanning || feedback || error || rootsError || filterOptionsError)
+  const dismissLibraryStatus = () => {
+    setFeedback('')
+    setError('')
+    setRootsError('')
+    setFilterOptionsError('')
+  }
+  const libraryStatus = (
+    <section
+      className={`library-scan-status${scanning ? ' is-scanning' : ''}${error || rootsError || filterOptionsError ? ' has-error' : ''}`}
+      role="status"
+      aria-live="polite"
+    >
+      <div className="library-scan-status-copy">
+        {scanning && (
+          <>
+            <strong>Actualizando biblioteca</strong>
+            <span>Escaneando las fuentes y preparando los filtros. Esto puede tardar unos minutos.</span>
+            <span className="library-scan-elapsed">Tiempo transcurrido: {scanElapsedSeconds} s</span>
+            {scanCanceling && <span className="library-scan-cancel-message">Se está deteniendo el escaneo. Los cambios ya aplicados se conservarán.</span>}
+            {scanEtaSeconds === null ? (
+              <span>No hay datos suficientes para estimar esta actualización.</span>
+            ) : scanElapsedSeconds >= scanEtaSeconds ? (
+              <span className="library-scan-eta">Se superó la estimación inicial; el escaneo sigue activo.</span>
+            ) : (
+              <span className="library-scan-eta">
+                Tiempo restante estimado: ~{formatDuration(scanEtaSeconds - scanElapsedSeconds)}
+                {' · '}finalización aprox. {new Date(Date.now() + (scanEtaSeconds - scanElapsedSeconds) * 1000)
+                  .toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
+                {' · '}calculado sobre {scanEstimateTitles} títulos
+              </span>
+            )}
+          </>
+        )}
+        {feedback && <span className="library-scan-message">{feedback}</span>}
+        {error && <span className="library-scan-message is-error" role="alert">{error}</span>}
+        {rootsError && <span className="library-scan-message is-error" role="alert">{rootsError}</span>}
+        {filterOptionsError && <span className="library-scan-message is-error" role="alert">{filterOptionsError}</span>}
+      </div>
+      {scanning && (
+        <div
+          className="library-scan-progress"
+          role="progressbar"
+          aria-label="Actualización de la biblioteca en curso"
+          aria-valuetext={`Proceso en curso, ${scanElapsedSeconds} segundos transcurridos`}
+        >
+          <span />
+        </div>
+      )}
+      {!scanning && (
+        <button
+          type="button"
+          className="btn btn-ghost library-status-dismiss"
+          onClick={dismissLibraryStatus}
+          aria-label="Descartar mensajes"
+          title="Descartar mensajes"
+        >
+          ✕
+        </button>
+      )}
+    </section>
+  )
 
   return (
     <div className="page">
@@ -466,60 +527,56 @@ export function LibraryPage() {
         )}
       </nav>
 
-      {hasLibraryStatus && (
-        <section className={`library-scan-status${error || rootsError || filterOptionsError ? ' has-error' : ''}`} role="status" aria-live="polite">
-          <div className="library-scan-status-copy">
-            {scanning && (
-              <>
-                <strong>Actualizando biblioteca</strong>
-                <span>Escaneando las fuentes y preparando los filtros. Esto puede tardar unos minutos.</span>
-                <span className="library-scan-elapsed">Tiempo transcurrido: {scanElapsedSeconds} s</span>
-                {scanCanceling && <span className="library-scan-cancel-message">Se está deteniendo el escaneo. Los cambios ya aplicados se conservarán.</span>}
-                {scanEtaSeconds === null ? (
-                  <span>No hay datos suficientes para estimar esta actualización.</span>
-                ) : scanElapsedSeconds >= scanEtaSeconds ? (
-                  <span className="library-scan-eta">Se superó la estimación inicial; el escaneo sigue activo.</span>
-                ) : (
-                  <span className="library-scan-eta">
-                    Tiempo restante estimado: ~{formatDuration(scanEtaSeconds - scanElapsedSeconds)}
-                    {' · '}finalización aprox. {new Date(Date.now() + (scanEtaSeconds - scanElapsedSeconds) * 1000)
-                      .toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}
-                    {' · '}calculado sobre {scanEstimateTitles} títulos
-                  </span>
-                )}
-              </>
-            )}
-            {feedback && <span className="library-scan-message">{feedback}</span>}
-            {error && <span className="library-scan-message is-error" role="alert">{error}</span>}
-            {rootsError && <span className="library-scan-message is-error" role="alert">{rootsError}</span>}
-            {filterOptionsError && <span className="library-scan-message is-error" role="alert">{filterOptionsError}</span>}
-          </div>
-          {scanning && (
-            <div
-              className="library-scan-progress"
-              role="progressbar"
-              aria-label="Actualización de la biblioteca en curso"
-              aria-valuetext={`Proceso en curso, ${scanElapsedSeconds} segundos transcurridos`}
-            >
-              <span />
-            </div>
-          )}
-        </section>
-      )}
-
       <section className="library-hero">
-        <div>
-          <h2>Todo tu contenido, en un solo lugar</h2>
-          <p className="muted">
-            Explora películas, series y audio desde cualquier cliente conectado a tu servidor.
-          </p>
+        <div className="library-hero-main">
+          <div>
+            <h2>Todo tu contenido está aquí!</h2>
+            <p className="muted">
+              Explora películas, series y audio desde cualquier cliente conectado a tu servidor.
+            </p>
+          </div>
+          <div className="library-stats">
+            <div><strong>{heroCatalogCount}</strong><span className="color-naranja">Catalogados</span></div>
+            <div><strong>{heroMovieCount}</strong><span>Películas</span></div>
+            <div><strong>{heroSeriesCount}</strong><span>{selectedSeries ? 'Episodios' : 'Series'}</span></div>
+            <div><strong>{heroAudioCount}</strong><span>Audio</span></div>
+          </div>
         </div>
-        <div className="library-stats">
-          <div><strong>{heroCatalogCount}</strong><span>Catalogados</span></div>
-          <div><strong>{heroMovieCount}</strong><span>Películas</span></div>
-          <div><strong>{heroSeriesCount}</strong><span>{selectedSeries ? 'Episodios' : 'Series'}</span></div>
-          <div><strong>{heroAudioCount}</strong><span>Audio</span></div>
-        </div>
+        {hasLibraryStatus && libraryStatus}
+        {currentSuggestion && (
+          <section className="library-random-suggestion" aria-live="polite">
+            <div>
+              <span className="library-random-eyebrow">Sugerencia al azar</span>
+              <h2>{suggestedTitle}</h2>
+              <span className="muted">{suggestedDescription}</span>
+            </div>
+            <div className="library-random-actions">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => openSuggestedTitle(currentSuggestion)}
+              >
+                {currentSuggestion.kind === 'series' ? 'Ver serie' : 'Abrir título'}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={suggestRandomTitle}
+              >
+                Otra sugerencia
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost library-suggestion-dismiss"
+                onClick={() => setRandomSuggestion(null)}
+                aria-label="Cerrar sugerencia"
+                title="Cerrar sugerencia"
+              >
+                ✕
+              </button>
+            </div>
+          </section>
+        )}
       </section>
 
       <div className="library-toolbar">
@@ -591,41 +648,6 @@ export function LibraryPage() {
           ))}
         </select>
       </div>
-
-      {currentSuggestion && (
-        <section className="library-random-suggestion" aria-live="polite">
-          <div>
-            <span className="library-random-eyebrow">Sugerencia al azar</span>
-            <h2>{suggestedTitle}</h2>
-            <span className="muted">{suggestedDescription}</span>
-          </div>
-          <div className="library-random-actions">
-            <button
-              type="button"
-              className="btn btn-primary"
-              onClick={() => openSuggestedTitle(currentSuggestion)}
-            >
-              {currentSuggestion.kind === 'series' ? 'Ver serie' : 'Abrir título'}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={suggestRandomTitle}
-            >
-              Otra sugerencia
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost library-suggestion-dismiss"
-              onClick={() => setRandomSuggestion(null)}
-              aria-label="Cerrar sugerencia"
-              title="Cerrar sugerencia"
-            >
-              ✕
-            </button>
-          </div>
-        </section>
-      )}
 
       {loading ? (
         <div className="muted">Cargando biblioteca...</div>

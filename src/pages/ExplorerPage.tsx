@@ -98,30 +98,34 @@ export function ExplorerPage() {
     if (toFetch.length === 0) return
     const batch = toFetch.slice(0, 6)
     batch.forEach((n) => fetchedPosters.current.add(n.path))
-    batch.forEach(async (node) => {
-      try {
-        const res = await titleDetailsService.search(node.name)
-        if (res) {
+    batch.forEach((node) => {
+      void (async () => {
+        try {
+          const res = await titleDetailsService.search(node.name, node.path)
+          if (!res) return
           const hasData = res.year || res.genres || res.voteAverage != null || res.mediaType
-          if (hasData) {
-            setNodes((prev) =>
-              prev.map((x) =>
-                x.path === node.path
-                  ? {
-                      ...x,
-                      posterUrl: x.posterUrl ?? res.posterUrl,
-                      year: res.year ?? x.year,
-                      genres: res.genres ?? x.genres,
-                      voteAverage: res.voteAverage ?? x.voteAverage,
-                      mediaTypeDetail: res.mediaType ?? x.mediaTypeDetail,
-                    }
-                  : x,
-              ),
-            )
-            titleDetailsService.savePoster(node.path, res).catch(() => {})
-          }
+          if (!hasData) return
+          await titleDetailsService.saveDiscoveredMetadata(node.path, res)
+          setNodes((prev) =>
+            prev.map((x) =>
+              x.path === node.path
+                ? {
+                    ...x,
+                    posterUrl: x.posterUrl ?? res.posterUrl,
+                    year: res.year ?? x.year,
+                    genres: res.genres ?? x.genres,
+                    voteAverage: res.voteAverage ?? x.voteAverage,
+                    mediaTypeDetail: res.mediaType ?? x.mediaTypeDetail,
+                  }
+                : x,
+            ),
+          )
+        } catch (err) {
+          setError(err instanceof ApiClientError
+            ? err.message
+            : `No se pudo guardar la metadata de "${cleanDisplayName(node.name)}"`)
         }
-      } catch {}
+      })()
     })
   }, [nodes])
 
