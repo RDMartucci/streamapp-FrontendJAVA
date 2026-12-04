@@ -14,6 +14,7 @@ export function Layout() {
   const [loadingInfo, setLoadingInfo] = useState(false)
   const [infoError, setInfoError] = useState('')
   const [sidebarVisible, setSidebarVisible] = useState(true)
+  const [libraryToolbarSlot, setLibraryToolbarSlot] = useState<HTMLDivElement | null>(null)
 
   useEffect(() => {
     let previousScrollY = window.scrollY
@@ -102,9 +103,10 @@ export function Layout() {
             <span>↪</span><span className="nav-label">Cerrar sesión</span>
           </button>
         </div>
+        <div className="library-toolbar-slot" ref={setLibraryToolbarSlot} />
       </aside>
       <main className="content">
-        <Outlet />
+        <Outlet context={{ libraryToolbarSlot }} />
       </main>
 
       {showUserModal && (

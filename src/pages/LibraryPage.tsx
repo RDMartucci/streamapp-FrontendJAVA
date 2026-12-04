@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
 import { ApiClientError } from '../lib/api'
 import { parentDirectory } from '../lib/media-path'
 import { getRootColorForPath } from '../lib/root-colors'
@@ -41,6 +42,7 @@ function formatDuration(seconds: number): string {
 }
 
 export function LibraryPage() {
+  const { libraryToolbarSlot } = useOutletContext<{ libraryToolbarSlot: HTMLDivElement | null }>()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -579,75 +581,78 @@ export function LibraryPage() {
         )}
       </section>
 
-      <div className="library-toolbar">
-        <input
-          className="input library-title-search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Buscar películas, series o archivos..."
-          aria-label="Buscar en la biblioteca"
-        />
-        <select
-          className="input library-filter"
-          value={filter}
-          onChange={(event) => {
-            setFilter(event.target.value as typeof filter)
-            setSelectedSeries('')
-          }}
-        >
-          <option value="all">Todo</option>
-          <option value="movie">Películas</option>
-          <option value="series">Series</option>
-          <option value="audio">Audio</option>
-        </select>
-        <select
-          className="input"
-          value={actor}
-          onChange={(event) => setActor(event.target.value)}
-          aria-label="Filtrar por actor"
-        >
-          <option value="">Todos los actores</option>
-          {filterOptions.actors.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
-        <select
-          className="input"
-          value={director}
-          onChange={(event) => setDirector(event.target.value)}
-          aria-label="Filtrar por director"
-        >
-          <option value="">Todos los directores</option>
-          {filterOptions.directors.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
-        <select
-          className="input"
-          value={year}
-          onChange={(event) => setYear(event.target.value)}
-          aria-label="Filtrar por año"
-        >
-          <option value="">Todos los años</option>
-          {filterOptions.years.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
-        <select
-          className="input"
-          value={genre}
-          onChange={(event) => setGenre(event.target.value)}
-          aria-label="Filtrar por género"
-        >
-          <option value="">Todos los géneros</option>
-          {filterOptions.genres.map((value) => <option key={value} value={value}>{value}</option>)}
-        </select>
-        <select
-          className="input"
-          value={stars}
-          onChange={(event) => setStars(event.target.value)}
-          aria-label="Filtrar por estrellas mínimas"
-        >
-          <option value="">Cualquier puntuación</option>
-          {filterOptions.stars.map((value) => (
-            <option key={value} value={value}>{value} {value === 1 ? 'estrella o más' : 'estrellas o más'}</option>
-          ))}
-        </select>
-      </div>
+      {libraryToolbarSlot && createPortal(
+        <div className="library-toolbar">
+          <input
+            className="input library-title-search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Buscar películas, series o archivos..."
+            aria-label="Buscar en la biblioteca"
+          />
+          <select
+            className="input library-filter"
+            value={filter}
+            onChange={(event) => {
+              setFilter(event.target.value as typeof filter)
+              setSelectedSeries('')
+            }}
+          >
+            <option value="all">Todo</option>
+            <option value="movie">Películas</option>
+            <option value="series">Series</option>
+            <option value="audio">Audio</option>
+          </select>
+          <select
+            className="input"
+            value={actor}
+            onChange={(event) => setActor(event.target.value)}
+            aria-label="Filtrar por actor"
+          >
+            <option value="">Todos los actores</option>
+            {filterOptions.actors.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+          <select
+            className="input"
+            value={director}
+            onChange={(event) => setDirector(event.target.value)}
+            aria-label="Filtrar por director"
+          >
+            <option value="">Todos los directores</option>
+            {filterOptions.directors.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+          <select
+            className="input"
+            value={year}
+            onChange={(event) => setYear(event.target.value)}
+            aria-label="Filtrar por año"
+          >
+            <option value="">Todos los años</option>
+            {filterOptions.years.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+          <select
+            className="input"
+            value={genre}
+            onChange={(event) => setGenre(event.target.value)}
+            aria-label="Filtrar por género"
+          >
+            <option value="">Todos los géneros</option>
+            {filterOptions.genres.map((value) => <option key={value} value={value}>{value}</option>)}
+          </select>
+          <select
+            className="input"
+            value={stars}
+            onChange={(event) => setStars(event.target.value)}
+            aria-label="Filtrar por estrellas mínimas"
+          >
+            <option value="">Cualquier puntuación</option>
+            {filterOptions.stars.map((value) => (
+              <option key={value} value={value}>{value} {value === 1 ? 'estrella o más' : 'estrellas o más'}</option>
+            ))}
+          </select>
+        </div>,
+        libraryToolbarSlot,
+      )}
 
       {loading ? (
         <div className="muted">Cargando biblioteca...</div>
