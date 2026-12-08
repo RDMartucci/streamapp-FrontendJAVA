@@ -31,7 +31,7 @@ export function BrandLogo({ className = '' }: Props) {
       >
         <source src="/logo%20videoteca.mp4" type="video/mp4" />
       </video> */}
-      <span className="brand-name">SVHome</span>
+      <span className="brand-name">SV</span><span className="brand-nameB">Home</span>
     </div>
   )
 }

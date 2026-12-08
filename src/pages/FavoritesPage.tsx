@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
+import type { HeaderActionsContext } from '../components/Layout'
 import { favoritesService } from '../services/favorites'
 import { ApiClientError } from '../lib/api'
 import type { FavoriteDto } from '../types'
 
 export function FavoritesPage() {
+  const { headerActionsSlot } = useOutletContext<HeaderActionsContext>()
   const [items, setItems] = useState<FavoriteDto[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -43,12 +46,15 @@ export function FavoritesPage() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <h1>Favoritos</h1>
-        <button type="button" className="btn btn-ghost" onClick={() => void load()}>
-          Refrescar
-        </button>
-      </header>
+      {headerActionsSlot && createPortal(
+        <div className="context-summary">
+          <span className="context-count">{loading ? 'Cargando favoritos…' : `${items.length} favoritos`}</span>
+          <button type="button" className="btn btn-ghost" onClick={() => void load()} disabled={loading}>
+            Refrescar
+          </button>
+        </div>,
+        headerActionsSlot,
+      )}
 
       {error && <div className="alert alert-error">{error}</div>}
 

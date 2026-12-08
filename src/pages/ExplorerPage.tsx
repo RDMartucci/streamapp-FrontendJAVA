@@ -180,10 +180,6 @@ export function ExplorerPage() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <h1>Explorador</h1>
-      </header>
-
       {crumbs.length > 0 && (
         <div className="breadcrumbs">
           <button type="button" className="crumb" onClick={goBack}>

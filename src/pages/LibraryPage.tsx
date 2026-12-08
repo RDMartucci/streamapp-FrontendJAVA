@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useOutletContext, useSearchParams } from 'react-router-dom'
+import type { LibraryToolbarContext } from '../components/Layout'
 import { ApiClientError } from '../lib/api'
 import { parentDirectory } from '../lib/media-path'
 import { getRootColorForPath } from '../lib/root-colors'
@@ -34,6 +34,47 @@ function matchesExactList(value: string | null | undefined, selected: string): b
   return (value ?? '').split(',').some((entry) => entry.trim().toLocaleLowerCase() === selected.toLocaleLowerCase())
 }
 
+function normalizeSearchText(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+}
+
+function isWithinEditDistance(left: string, right: string, limit: number): boolean {
+  if (Math.abs(left.length - right.length) > limit) return false
+
+  let previousRow = Array.from({ length: right.length + 1 }, (_, index) => index)
+  for (let leftIndex = 1; leftIndex <= left.length; leftIndex += 1) {
+    const currentRow = [leftIndex]
+    let rowMinimum = leftIndex
+    for (let rightIndex = 1; rightIndex <= right.length; rightIndex += 1) {
+      const cost = left[leftIndex - 1] === right[rightIndex - 1] ? 0 : 1
+      const distance = Math.min(
+        previousRow[rightIndex] + 1,
+        currentRow[rightIndex - 1] + 1,
+        previousRow[rightIndex - 1] + cost,
+      )
+      currentRow.push(distance)
+      rowMinimum = Math.min(rowMinimum, distance)
+    }
+    if (rowMinimum > limit) return false
+    previousRow = currentRow
+  }
+  return previousRow[right.length] <= limit
+}
+
+function matchesFuzzyTitle(query: string, titles: Array<string | null | undefined>): boolean {
+  if (query.length < 3 || query.includes(' ')) return false
+
+  const maxDistance = query.length >= 6 ? 2 : 1
+  return titles.some((title) =>
+    normalizeSearchText(title ?? '').split(/[^a-z0-9]+/).some((word) =>
+      [query.length - 1, query.length, query.length + 1].some((length) => {
+        if (length < 1 || length > word.length) return false
+        return isWithinEditDistance(query, word.slice(0, length), maxDistance)
+      }),
+    ),
+  )
+}
+
 function formatDuration(seconds: number): string {
   if (seconds < 60) return `${seconds} s`
   const minutes = Math.floor(seconds / 60)
@@ -42,7 +83,18 @@ function formatDuration(seconds: number): string {
 }
 
 export function LibraryPage() {
-  const { libraryToolbarSlot } = useOutletContext<{ libraryToolbarSlot: HTMLDivElement | null }>()
+  const {
+    query,
+    year,
+    genre,
+    filter,
+    setFilter,
+    selectedSeries,
+    setSelectedSeries,
+    setFilterOptions,
+    filterOptionsError,
+    setFilterOptionsError,
+  } = useOutletContext<LibraryToolbarContext>()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -54,24 +106,6 @@ export function LibraryPage() {
     entry: LibraryGridEntry
     filterKey: string
   } | null>(null)
-  const [query, setQuery] = useState(() => searchParams.get('query') ?? '')
-  const [actor, setActor] = useState(() => searchParams.get('actor') ?? '')
-  const [director, setDirector] = useState(() => searchParams.get('director') ?? '')
-  const [year, setYear] = useState(() => searchParams.get('year') ?? '')
-  const [genre, setGenre] = useState(() => searchParams.get('genre') ?? '')
-  const [stars, setStars] = useState(() => searchParams.get('stars') ?? '')
-  const [filter, setFilter] = useState<'all' | 'movie' | 'series' | 'audio'>(() => {
-    const value = searchParams.get('filter')
-    return value === 'movie' || value === 'series' || value === 'audio' ? value : 'all'
-  })
-  const [selectedSeries, setSelectedSeries] = useState(() => searchParams.get('series') ?? '')
-  const [filterOptions, setFilterOptions] = useState({
-    actors: [] as string[],
-    directors: [] as string[],
-    years: [] as number[],
-    genres: [] as string[],
-    stars: [] as number[],
-  })
   const [loading, setLoading] = useState(true)
   const [scanning, setScanning] = useState(false)
   const [scanCanceling, setScanCanceling] = useState(false)
@@ -92,7 +126,6 @@ export function LibraryPage() {
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
   const [pickerItem, setPickerItem] = useState<MediaItemDto | null>(null)
-  const [filterOptionsError, setFilterOptionsError] = useState('')
   const scrollRestored = useRef(false)
 
   useEffect(() => {
@@ -100,15 +133,12 @@ export function LibraryPage() {
     if (query) params.set('query', query)
     if (filter !== 'all') params.set('filter', filter)
     if (selectedSeries) params.set('series', selectedSeries)
-    if (actor) params.set('actor', actor)
-    if (director) params.set('director', director)
     if (year) params.set('year', year)
     if (genre) params.set('genre', genre)
-    if (stars) params.set('stars', stars)
     if (params.toString() !== searchParams.toString()) {
       setSearchParams(params, { replace: true, state: location.state })
     }
-  }, [query, filter, selectedSeries, actor, director, year, genre, stars, searchParams, setSearchParams, location.state])
+  }, [query, filter, selectedSeries, year, genre, searchParams, setSearchParams, location.state])
 
   const restoreScrollY = (location.state as { restoreScrollY?: number } | null)?.restoreScrollY
   useEffect(() => {
@@ -146,17 +176,6 @@ export function LibraryPage() {
   }, [])
 
   useEffect(() => {
-    void libraryService.filterOptions()
-      .then((options) => {
-        setFilterOptions(options)
-        setFilterOptionsError('')
-      })
-      .catch((err) => setFilterOptionsError(
-        err instanceof ApiClientError ? err.message : 'No se pudieron cargar las opciones de búsqueda',
-      ))
-  }, [])
-
-  useEffect(() => {
     if (scanStartedAt === null) return
     const updateElapsed = () => setScanElapsedSeconds(Math.floor((Date.now() - scanStartedAt) / 1000))
     updateElapsed()
@@ -165,24 +184,28 @@ export function LibraryPage() {
   }, [scanStartedAt])
 
   const filteredItems = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase()
-    const minimumVote = stars ? (Number(stars) - 0.5) * 2 : null
+    const normalizedQuery = normalizeSearchText(query.trim())
     return items.filter((item) => {
-      if (normalizedQuery && !`${displayTitle(item)} ${item.path}`.toLocaleLowerCase().includes(normalizedQuery)) return false
+      const titles = [item.title, item.titleOriginal]
+      const searchableText = [
+        ...titles,
+        item.cast,
+        item.year?.toString(),
+      ].filter(Boolean).map((value) => normalizeSearchText(value ?? '')).join(' ')
+      if (normalizedQuery
+        && !searchableText.includes(normalizedQuery)
+        && !matchesFuzzyTitle(normalizedQuery, titles)) return false
       if (filter === 'audio' && item.mediaType !== 'AUDIO') return false
       if (filter === 'movie' && item.mediaTypeDetail !== 'movie') return false
       if (filter === 'series' && item.mediaTypeDetail !== 'series') return false
-      if (actor && !matchesExactList(item.cast, actor)) return false
-      if (director && !matchesExactList(item.directors, director)) return false
       if (year && item.year !== Number(year)) return false
       if (genre && !matchesExactList(item.genres, genre)) return false
-      if (minimumVote !== null && (item.voteAverage == null || item.voteAverage < minimumVote)) return false
       return true
     })
-  }, [items, query, filter, actor, director, year, genre, stars])
+  }, [items, query, filter, year, genre])
 
   const hasSearchFilters = Boolean(
-    query.trim() || actor.trim() || director.trim() || year || genre.trim() || stars || filter !== 'all',
+    query.trim() || year || genre.trim() || filter !== 'all',
   )
 
   const seriesGroups = useMemo(() => {
@@ -239,7 +262,7 @@ export function LibraryPage() {
     })
   }, [selectedSeries, selectedEpisodes, filter, seriesGroups, filteredItems])
   const suggestionFilterKey = JSON.stringify([
-    query.trim(), filter, actor, director, year, genre, stars, selectedSeries,
+    query.trim(), filter, year, genre, selectedSeries,
   ])
   const currentSuggestion = randomSuggestion?.filterKey === suggestionFilterKey
     ? randomSuggestion.entry
@@ -467,11 +490,7 @@ export function LibraryPage() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <div>
-          <div className="eyebrow">SVHOME MEDIA SERVER</div>
-          <h1>Mi biblioteca</h1>
-        </div>
+      <header className="page-header library-page-actions">
         <div className="library-scan-actions">
           <button
             type="button"
@@ -580,79 +599,6 @@ export function LibraryPage() {
           </section>
         )}
       </section>
-
-      {libraryToolbarSlot && createPortal(
-        <div className="library-toolbar">
-          <input
-            className="input library-title-search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Buscar películas, series o archivos..."
-            aria-label="Buscar en la biblioteca"
-          />
-          <select
-            className="input library-filter"
-            value={filter}
-            onChange={(event) => {
-              setFilter(event.target.value as typeof filter)
-              setSelectedSeries('')
-            }}
-          >
-            <option value="all">Todo</option>
-            <option value="movie">Películas</option>
-            <option value="series">Series</option>
-            <option value="audio">Audio</option>
-          </select>
-          <select
-            className="input"
-            value={actor}
-            onChange={(event) => setActor(event.target.value)}
-            aria-label="Filtrar por actor"
-          >
-            <option value="">Todos los actores</option>
-            {filterOptions.actors.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-          <select
-            className="input"
-            value={director}
-            onChange={(event) => setDirector(event.target.value)}
-            aria-label="Filtrar por director"
-          >
-            <option value="">Todos los directores</option>
-            {filterOptions.directors.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-          <select
-            className="input"
-            value={year}
-            onChange={(event) => setYear(event.target.value)}
-            aria-label="Filtrar por año"
-          >
-            <option value="">Todos los años</option>
-            {filterOptions.years.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-          <select
-            className="input"
-            value={genre}
-            onChange={(event) => setGenre(event.target.value)}
-            aria-label="Filtrar por género"
-          >
-            <option value="">Todos los géneros</option>
-            {filterOptions.genres.map((value) => <option key={value} value={value}>{value}</option>)}
-          </select>
-          <select
-            className="input"
-            value={stars}
-            onChange={(event) => setStars(event.target.value)}
-            aria-label="Filtrar por estrellas mínimas"
-          >
-            <option value="">Cualquier puntuación</option>
-            {filterOptions.stars.map((value) => (
-              <option key={value} value={value}>{value} {value === 1 ? 'estrella o más' : 'estrellas o más'}</option>
-            ))}
-          </select>
-        </div>,
-        libraryToolbarSlot,
-      )}
 
       {loading ? (
         <div className="muted">Cargando biblioteca...</div>
@@ -899,7 +845,7 @@ export function LibraryPage() {
               await titleDetailsService.savePoster(pickerItem.path, selected)
               setItems((current) => current.map((item) =>
                 item.id === pickerItem.id || (selected.tmdbId != null && item.tmdbId === selected.tmdbId)
-                  ? { ...item, posterUrl: selected.posterUrl, tmdbId: selected.tmdbId, year: selected.year, genres: selected.genres, cast: selected.cast, directors: selected.directors, voteAverage: selected.voteAverage, mediaTypeDetail: selected.mediaType }
+                  ? { ...item, posterUrl: selected.posterUrl, tmdbId: selected.tmdbId, titleOriginal: selected.titleOriginal, year: selected.year, genres: selected.genres, cast: selected.cast, directors: selected.directors, voteAverage: selected.voteAverage, mediaTypeDetail: selected.mediaType }
                   : item,
               ))
               setFeedback(`Poster actualizado para "${pickerItem.title}"`)

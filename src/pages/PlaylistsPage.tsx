@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { createPortal } from 'react-dom'
+import { useNavigate, useOutletContext } from 'react-router-dom'
+import type { HeaderActionsContext } from '../components/Layout'
 import { playlistsService } from '../services/playlists'
 import { ApiClientError } from '../lib/api'
 import type { PlaylistDto, PlaylistSummaryDto } from '../types'
 
 export function PlaylistsPage() {
+  const { headerActionsSlot } = useOutletContext<HeaderActionsContext>()
   const [playlists, setPlaylists] = useState<PlaylistSummaryDto[]>([])
   const [detail, setDetail] = useState<PlaylistDto | null>(null)
   const [loading, setLoading] = useState(true)
@@ -100,24 +103,58 @@ export function PlaylistsPage() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <h1>Playlists</h1>
-      </header>
+      {headerActionsSlot && createPortal(
+        <div className="context-summary playlist-header-actions">
+          <span className="context-count">
+            {loading ? 'Cargando playlists…' : `${playlists.length} playlists${detail ? ` · ${detail.items.length} elementos` : ''}`}
+          </span>
+          {detail ? (
+            <>
+              <input
+                className="input"
+                placeholder="Ruta del archivo"
+                value={itemPath}
+                onChange={(e) => setItemPath(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void addItem()}
+                aria-label="Ruta del archivo para agregar a la playlist"
+              />
+              <button type="button" className="btn btn-primary" onClick={() => void addItem()} disabled={!itemPath.trim()}>
+                Agregar elemento
+              </button>
+              <input
+                className="input"
+                placeholder="Nuevo nombre"
+                value={renameName}
+                onChange={(e) => setRenameName(e.target.value)}
+                aria-label="Nuevo nombre de playlist"
+              />
+              <button type="button" className="btn btn-ghost" onClick={() => void rename()} disabled={!renameName.trim()}>
+                Renombrar
+              </button>
+              <button type="button" className="btn btn-danger" onClick={() => void removePlaylist()}>
+                Eliminar
+              </button>
+            </>
+          ) : (
+            <>
+              <input
+                className="input"
+                placeholder="Nombre de la nueva playlist"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && void create()}
+                aria-label="Nombre de la nueva playlist"
+              />
+              <button type="button" className="btn btn-primary" onClick={() => void create()} disabled={!newName.trim()}>
+                Crear playlist
+              </button>
+            </>
+          )}
+        </div>,
+        headerActionsSlot,
+      )}
 
       {error && <div className="alert alert-error">{error}</div>}
-
-      <div className="create-bar">
-        <input
-          className="input"
-          placeholder="Nombre de la nueva playlist"
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && void create()}
-        />
-        <button type="button" className="btn btn-primary" onClick={() => void create()} disabled={!newName.trim()}>
-          Crear
-        </button>
-      </div>
 
       {loading ? (
         <div className="muted">Cargando...</div>
@@ -144,33 +181,6 @@ export function PlaylistsPage() {
         <section className="panel">
           <div className="panel-head">
             <h2>{detail.name}</h2>
-            <div className="panel-actions">
-              <input
-                className="input"
-                placeholder="Nuevo nombre"
-                value={renameName}
-                onChange={(e) => setRenameName(e.target.value)}
-              />
-              <button type="button" className="btn btn-ghost" onClick={() => void rename()} disabled={!renameName.trim()}>
-                Renombrar
-              </button>
-              <button type="button" className="btn btn-danger" onClick={() => void removePlaylist()}>
-                Eliminar
-              </button>
-            </div>
-          </div>
-
-          <div className="create-bar">
-            <input
-              className="input"
-              placeholder="Path del archivo (ej: D:/media/peliculas/ejemplo.mp4)"
-              value={itemPath}
-              onChange={(e) => setItemPath(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && void addItem()}
-            />
-            <button type="button" className="btn btn-primary" onClick={() => void addItem()} disabled={!itemPath.trim()}>
-              Agregar
-            </button>
           </div>
 
           {detail.items.length === 0 ? (

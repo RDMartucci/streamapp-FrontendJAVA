@@ -53,6 +53,7 @@ export interface MediaItemDto {
   cast?: string | null
   directors?: string | null
   voteAverage?: number | null
+  titleOriginal?: string | null
 }
 
 export interface LibraryScanResult {

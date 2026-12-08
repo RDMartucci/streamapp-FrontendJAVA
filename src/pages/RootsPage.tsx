@@ -1,16 +1,26 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { useOutletContext } from 'react-router-dom'
+import type { HeaderActionsContext } from '../components/Layout'
 import { rootsService } from '../services/roots'
 import { ApiClientError } from '../lib/api'
 import { FileBrowserModal } from '../components/FileBrowserModal'
 import { getRootColor } from '../lib/root-colors'
 
 export function RootsPage() {
+  const { headerActionsSlot } = useOutletContext<HeaderActionsContext>()
   const [roots, setRoots] = useState<string[]>([])
   const [newPath, setNewPath] = useState('')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [showBrowser, setShowBrowser] = useState(false)
+  const pathInput = useRef<HTMLInputElement>(null)
+
+  const focusAddRoot = () => {
+    pathInput.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    pathInput.current?.focus({ preventScroll: true })
+  }
 
   const load = useCallback(async () => {
     setLoading(true)
@@ -62,9 +72,15 @@ export function RootsPage() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <h1>Mis raíces</h1>
-      </header>
+      {headerActionsSlot && createPortal(
+        <div className="context-summary">
+          <span className="context-count">{loading ? 'Cargando raíces…' : `${roots.length} / 5 raíces`}</span>
+          <button type="button" className="btn btn-primary" onClick={focusAddRoot} disabled={busy || roots.length >= 5}>
+            Agregar raíz
+          </button>
+        </div>,
+        headerActionsSlot,
+      )}
 
       <p className="muted">
         Las raíces son las carpetas de tu computadora que SVHome puede explorar y reproducir.
@@ -75,8 +91,9 @@ export function RootsPage() {
 
       <section className="panel">
         <h2>Agregar carpeta</h2>
-        <form className="form-row" onSubmit={(e) => void addRoot(e)}>
+        <form className="form-row roots-add-form" onSubmit={(e) => void addRoot(e)}>
           <input
+            ref={pathInput}
             className="input input-grow"
             placeholder="Ruta absoluta (ej: D:\media o D:/media)"
             value={newPath}
@@ -93,7 +110,7 @@ export function RootsPage() {
       </section>
 
       <section className="panel">
-        <h2>Raíces configuradas ({roots.length}/5)</h2>
+        <h2>Raíces configuradas</h2>
         {loading ? (
           <div className="muted">Cargando...</div>
         ) : roots.length === 0 ? (

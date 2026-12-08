@@ -67,10 +67,6 @@ export function AdminPage() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <h1>Administración</h1>
-      </header>
-
       {error && <div className="alert alert-error">{error}</div>}
       {info && <div className="alert alert-info">{info}</div>}
 
