@@ -7,7 +7,7 @@ import { parentDirectory } from '../lib/media-path'
 import { titleDetailsService } from '../services/title-details'
 import { PosterPickerModal } from '../components/PosterPickerModal'
 import { MediaCard } from '../components/MediaCard'
-import { getRootColorForPath } from '../lib/root-colors'
+import { getRootColorForPath, getRootNameForPath } from '../lib/root-colors'
 import type { ExplorerNode } from '../types'
 
 function cleanDisplayName(raw: string): string {
@@ -233,9 +233,10 @@ export function ExplorerPage() {
               year={node.year}
               genres={node.genres}
               voteAverage={node.voteAverage}
-              sourcePath={node.playable ? node.path : undefined}
-              sourceColor={node.playable ? getRootColorForPath(node.path, configuredRoots) : undefined}
-              onOpenSource={node.playable && parentDirectory(node.path) ? () => {
+              sourcePath={node.path}
+              sourceLabel={getRootNameForPath(node.path, configuredRoots)}
+              sourceColor={getRootColorForPath(node.path, configuredRoots)}
+              onOpenSource={parentDirectory(node.path) ? () => {
                 const directory = parentDirectory(node.path)
                 if (directory) setPath(directory)
               } : undefined}

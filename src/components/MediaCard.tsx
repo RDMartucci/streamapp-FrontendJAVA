@@ -14,6 +14,7 @@ interface Props {
   voteAverage?: number | null
   badgeText?: string
   sourcePath?: string
+  sourceLabel?: string
   sourceColor?: string
   onOpenSource?: () => void
   onOpen: () => void
@@ -33,6 +34,7 @@ export function MediaCard({
   voteAverage,
   badgeText,
   sourcePath,
+  sourceLabel,
   sourceColor,
   onOpenSource,
   onOpen,
@@ -85,10 +87,15 @@ export function MediaCard({
         <div className="card-title" title={name}>{displayName}</div>
         {(playable || badgeText) && <div className="card-badge">{badgeText ?? badge}</div>}
       </button>
-      {playable && sourcePath && onOpenSource && (
+      {sourcePath && onOpenSource && (
         <div className="detail-source card-detail-source" style={sourceColor ? { borderColor: sourceColor } : undefined}>
           <div className="detail-source-path">
-            <span style={sourceColor ? { color: sourceColor } : undefined}>Fuente</span>
+            <span>Fuente</span>
+            {sourceLabel && (
+              <strong title={sourcePath} style={sourceColor ? { color: sourceColor } : undefined}>
+                {sourceLabel}
+              </strong>
+            )}
           </div>
           <button
             type="button"

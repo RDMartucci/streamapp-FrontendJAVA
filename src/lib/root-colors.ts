@@ -5,13 +5,21 @@ export function getRootColor(index: number): string | undefined {
 }
 
 export function getRootColorForPath(path: string, roots: string[]): string | undefined {
-  const normalizedPath = normalizePath(path)
-  const matchingRoot = roots
-    .map((root, index) => ({ root: normalizePath(root), index }))
-    .filter(({ root }) => normalizedPath === root || normalizedPath.startsWith(`${root}\\`))
-    .sort((left, right) => right.root.length - left.root.length)[0]
-
+  const matchingRoot = findRootForPath(path, roots)
   return matchingRoot ? getRootColor(matchingRoot.index) : undefined
+}
+
+export function getRootNameForPath(path: string, roots: string[]): string | undefined {
+  const matchingRoot = findRootForPath(path, roots)
+  return matchingRoot?.root.split('\\').filter(Boolean).at(-1)
+}
+
+function findRootForPath(path: string, roots: string[]): { root: string; index: number } | undefined {
+  const normalizedPath = normalizePath(path)
+  return roots
+    .map((root, index) => ({ root, normalizedRoot: normalizePath(root), index }))
+    .filter(({ normalizedRoot }) => normalizedPath === normalizedRoot || normalizedPath.startsWith(`${normalizedRoot}\\`))
+    .sort((left, right) => right.normalizedRoot.length - left.normalizedRoot.length)[0]
 }
 
 function normalizePath(path: string): string {
