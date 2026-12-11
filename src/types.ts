@@ -76,6 +76,21 @@ export interface PlaylistSummaryDto {
   itemCount: number
 }
 
+export interface PlaybackStatsDto {
+  path: string
+  browserPlayCount: number
+  vlcPlayCount: number
+  browserPositionSeconds: number
+  vlcPositionSeconds: number
+}
+
+export interface ExplorerRootStatsDto {
+  rootPath: string
+  discoveredFolderCount: number
+  visitedFolderCount: number
+  lastScannedAt?: string | null
+}
+
 export interface PlaylistDto {
   id: number
   name: string

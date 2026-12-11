@@ -8,6 +8,7 @@ import { useAuth } from '../lib/auth'
 import { libraryService } from '../services/library'
 import { rootsService } from '../services/roots'
 import { titleDetailsService } from '../services/title-details'
+import type { SeasonDto } from '../services/title-details'
 import { PosterPickerModal } from '../components/PosterPickerModal'
 import { MediaCard } from '../components/MediaCard'
 import { MediaCarousel } from '../components/MediaCarousel'
@@ -16,6 +17,20 @@ import type { MediaItemDto } from '../types'
 interface SeriesGroup {
   title: string
   episodes: MediaItemDto[]
+}
+
+function groupSeries(items: MediaItemDto[]): SeriesGroup[] {
+  const groups = new Map<string, SeriesGroup>()
+  items
+    .filter((item) => item.mediaTypeDetail === 'series')
+    .forEach((item) => {
+      const title = displayTitle(item)
+      const key = title.trim().toLocaleLowerCase()
+      const group = groups.get(key) ?? { title, episodes: [] }
+      group.episodes.push(item)
+      groups.set(key, group)
+    })
+  return [...groups.values()].sort((left, right) => left.title.localeCompare(right.title))
 }
 
 type LibraryGridEntry =
@@ -100,6 +115,8 @@ export function LibraryPage() {
   const [searchParams, setSearchParams] = useSearchParams()
   const { user } = useAuth()
   const [items, setItems] = useState<MediaItemDto[]>([])
+  const [seasonBreakdowns, setSeasonBreakdowns] = useState<Record<number, SeasonDto[] | null>>({})
+  const [seasonBreakdownError, setSeasonBreakdownError] = useState('')
   const [roots, setRoots] = useState<string[]>([])
   const [rootsError, setRootsError] = useState('')
   const [randomSuggestion, setRandomSuggestion] = useState<{
@@ -204,23 +221,77 @@ export function LibraryPage() {
     })
   }, [items, query, filter, year, genre])
 
+  const globalSeriesGroups = useMemo(() => groupSeries(items), [items])
+  const filteredSeriesGroups = useMemo(() => groupSeries(filteredItems), [filteredItems])
+
+  useEffect(() => {
+    let active = true
+    const tmdbIds = [...new Set(globalSeriesGroups.flatMap((group) =>
+      group.episodes.map((item) => item.tmdbId).filter((id): id is number => id != null),
+    ))].filter((id) => !Object.prototype.hasOwnProperty.call(seasonBreakdowns, id))
+    if (tmdbIds.length === 0) {
+      setSeasonBreakdownError('')
+      return
+    }
+
+    void (async () => {
+      const next: Record<number, SeasonDto[] | null> = {}
+      let failed = false
+      for (let index = 0; index < tmdbIds.length; index += 4) {
+        const batch = tmdbIds.slice(index, index + 4)
+        const results = await Promise.all(batch.map(async (tmdbId) => {
+          try {
+            const detail = await titleDetailsService.series(tmdbId)
+            return [tmdbId, detail.seasons?.filter((season) => season.seasonNumber > 0) ?? null] as const
+          } catch {
+            failed = true
+            return [tmdbId, null] as const
+          }
+        }))
+        results.forEach(([tmdbId, seasons]) => {
+          next[tmdbId] = seasons
+        })
+      }
+      if (!active) return
+      setSeasonBreakdowns((previous) => ({ ...previous, ...next }))
+      setSeasonBreakdownError(failed ? 'No se pudieron cargar algunos desgloses de temporadas desde TMDB.' : '')
+    })()
+    return () => {
+      active = false
+    }
+  }, [globalSeriesGroups, seasonBreakdowns])
+
+  const globalMovieCount = items.filter((item) => item.mediaTypeDetail === 'movie').length
+  const filteredMovieCount = filteredItems.filter((item) => item.mediaTypeDetail === 'movie').length
+  const globalUnclassifiedVideoCount = items.filter((item) =>
+    item.mediaType === 'VIDEO' && item.mediaTypeDetail == null,
+  ).length
+  const filteredUnclassifiedVideoCount = filteredItems.filter((item) =>
+    item.mediaType === 'VIDEO' && item.mediaTypeDetail == null,
+  ).length
+  const globalAudioItems = items.filter((item) => item.mediaType === 'AUDIO')
+  const filteredAudioItems = filteredItems.filter((item) => item.mediaType === 'AUDIO')
+  const globalCatalogCount = globalMovieCount + globalSeriesGroups.length + globalAudioItems.length + globalUnclassifiedVideoCount
+  const filteredCatalogCount = filteredMovieCount + filteredSeriesGroups.length + filteredAudioItems.length + filteredUnclassifiedVideoCount
+  const globalSeriesEpisodeFileCount = globalSeriesGroups.reduce((total, group) => total + group.episodes.length, 0)
+  const filteredSeriesEpisodeFileCount = filteredSeriesGroups.reduce((total, group) => total + group.episodes.length, 0)
+  const audioFormatCounts = (audioItems: MediaItemDto[]) => {
+    const counts = new Map<string, number>()
+    audioItems.forEach((item) => {
+      const extension = item.path.split(/[\\/]/).pop()?.match(/\.([^.]+)$/)?.[1]?.toUpperCase() ?? 'SIN EXTENSIÓN'
+      counts.set(extension, (counts.get(extension) ?? 0) + 1)
+    })
+    return [...counts.entries()].sort(([left], [right]) => left.localeCompare(right))
+  }
+  const globalAudioFormats = audioFormatCounts(globalAudioItems)
+  const filteredAudioFormats = audioFormatCounts(filteredAudioItems)
+  const catalogAvailable = !loading && !error
+
   const hasSearchFilters = Boolean(
     query.trim() || year || genre.trim() || filter !== 'all',
   )
 
-  const seriesGroups = useMemo(() => {
-    const groups = new Map<string, { title: string; episodes: MediaItemDto[] }>()
-    filteredItems
-      .filter((item) => item.mediaTypeDetail === 'series')
-      .forEach((item) => {
-        const title = displayTitle(item)
-        const key = title.trim().toLocaleLowerCase()
-        const group = groups.get(key) ?? { title, episodes: [] }
-        group.episodes.push(item)
-        groups.set(key, group)
-      })
-    return [...groups.values()].sort((left, right) => left.title.localeCompare(right.title))
-  }, [filteredItems])
+  const seriesGroups = filteredSeriesGroups
 
   const selectedSeriesGroup = seriesGroups.find(
     (group) => group.title.toLocaleLowerCase() === selectedSeries.toLocaleLowerCase(),
@@ -238,10 +309,6 @@ export function LibraryPage() {
     [filteredItems],
   )
   const selectedEpisodes = selectedSeriesGroup?.episodes ?? []
-  const heroMovieCount = movieItems.length
-  const heroSeriesCount = selectedSeries ? selectedEpisodes.length : seriesGroups.length
-  const heroAudioCount = audioItems.length
-  const heroCatalogCount = heroMovieCount + heroSeriesCount + heroAudioCount
   const gridEntries = useMemo<LibraryGridEntry[]>(() => {
     if (selectedSeries) {
       return selectedEpisodes.map((item) => ({ kind: 'item', item }))
@@ -551,18 +618,84 @@ export function LibraryPage() {
       <section className="library-hero">
         <div className="library-hero-main">
           <div>
-            <h2>Todo tu contenido está aquí!</h2>
+            <h2>Resumen de biblioteca</h2>
             <p className="muted">
-              Explora películas, series y audio desde cualquier cliente conectado a tu servidor.
+              Cifras globales y, debajo, el resultado de la búsqueda y los filtros actuales.
             </p>
           </div>
           <div className="library-stats">
-            <div><strong>{heroCatalogCount}</strong><span className="color-naranja">Catalogados</span></div>
-            <div><strong>{heroMovieCount}</strong><span>Películas</span></div>
-            <div><strong>{heroSeriesCount}</strong><span>{selectedSeries ? 'Episodios' : 'Series'}</span></div>
-            <div><strong>{heroAudioCount}</strong><span>Audio</span></div>
+            <div>
+              <strong>{catalogAvailable ? globalCatalogCount : '—'}</strong>
+              <span className="color-naranja">Títulos</span>
+              <small>En filtros: {catalogAvailable ? filteredCatalogCount : '—'}</small>
+              {(globalUnclassifiedVideoCount > 0 || filteredUnclassifiedVideoCount > 0) && (
+                <small>Videos sin tipo: {catalogAvailable ? globalUnclassifiedVideoCount : '—'} · filtros: {catalogAvailable ? filteredUnclassifiedVideoCount : '—'}</small>
+              )}
+            </div>
+            <div>
+              <strong>{catalogAvailable ? globalMovieCount : '—'}</strong>
+              <span>Películas</span>
+              <small>En filtros: {catalogAvailable ? filteredMovieCount : '—'}</small>
+            </div>
+            <div>
+              <strong>{catalogAvailable ? globalSeriesGroups.length : '—'}</strong>
+              <span>Series</span>
+              <small>En filtros: {catalogAvailable ? filteredSeriesGroups.length : '—'}</small>
+              <small>Episodios locales: {catalogAvailable ? globalSeriesEpisodeFileCount : '—'} · filtros: {catalogAvailable ? filteredSeriesEpisodeFileCount : '—'}</small>
+            </div>
+            <div>
+              <strong>{catalogAvailable ? globalAudioItems.length : '—'}</strong>
+              <span>Audio</span>
+              <small>En filtros: {catalogAvailable ? filteredAudioItems.length : '—'}</small>
+            </div>
           </div>
         </div>
+        <div className="library-hero-details">
+          <section className="library-format-summary" aria-label="Formatos de audio">
+            <strong>Audio por extensión</strong>
+            <p>
+              Global: {!catalogAvailable ? 'No disponible'
+                : globalAudioFormats.length
+                ? globalAudioFormats.map(([format, count]) => `${format} ${count}`).join(' · ')
+                : 'Sin archivos de audio'}
+            </p>
+            <p>
+              En filtros: {!catalogAvailable ? 'No disponible'
+                : filteredAudioFormats.length
+                ? filteredAudioFormats.map(([format, count]) => `${format} ${count}`).join(' · ')
+                : 'Sin archivos de audio'}
+            </p>
+          </section>
+          {globalSeriesGroups.length > 0 && (
+            <details className="library-series-breakdown">
+              <summary>Temporadas y episodios según TMDB ({globalSeriesGroups.length} series)</summary>
+              <div className="library-series-breakdown-list">
+                {globalSeriesGroups.map((group) => {
+                  const tmdbId = group.episodes.find((item) => item.tmdbId != null)?.tmdbId
+                  const seasons = tmdbId == null ? undefined : seasonBreakdowns[tmdbId]
+                  return (
+                    <div className="library-series-breakdown-row" key={group.title}>
+                      <strong>{group.title}</strong>
+                      <span>
+                        {tmdbId == null
+                          ? 'Sin coincidencia TMDB'
+                          : seasons === undefined
+                            ? 'Cargando…'
+                            : seasons === null
+                              ? 'No disponible'
+                              : seasons.length
+                                ? seasons.map((season) => `T${season.seasonNumber}: ${season.episodeCount}`).join(' · ')
+                                : 'Sin temporadas reportadas'}
+                      </span>
+                    </div>
+                  )
+                })}
+              </div>
+              <p className="muted">El desglose refleja temporadas y episodios publicados por TMDB, no un conteo de archivos locales.</p>
+            </details>
+          )}
+        </div>
+        {seasonBreakdownError && <div className="alert alert-info">{seasonBreakdownError}</div>}
         {hasLibraryStatus && libraryStatus}
         {currentSuggestion && (
           <section className="library-random-suggestion" aria-live="polite">

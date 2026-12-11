@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { favoritesService } from '../services/favorites'
+import { playbackService } from '../services/playback'
 import { ApiClientError, resolveServerUrl } from '../lib/api'
 import { downloadM3uPlaylist, launchVlc } from '../lib/external-playback'
 
@@ -20,13 +21,55 @@ export function PlayerPage() {
   const title = params.get('title') || 'Reproducción'
   const type = params.get('type') || ''
   const path = params.get('path') || ''
+  const resumeRequested = params.get('resume') === '1'
 
   const mediaRef = useRef<HTMLMediaElement>(null)
+  const sessionIdRef = useRef<string | null>(null)
+  const startPendingRef = useRef(false)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
+  const [playing, setPlaying] = useState(false)
   const [favMsg, setFavMsg] = useState('')
   const [externalPlayer, setExternalPlayer] = useState('VLC')
   const [externalMsg, setExternalMsg] = useState('')
+
+  const saveProgress = useCallback((positionSeconds = mediaRef.current?.currentTime ?? 0) => {
+    const sessionId = sessionIdRef.current
+    if (!sessionId) return
+    void playbackService.saveBrowserProgress(sessionId, Math.floor(positionSeconds))
+      .catch((err) => setError(err instanceof ApiClientError ? err.message : 'No se pudo guardar el avance'))
+  }, [])
+
+  const startPlaybackTracking = useCallback(async (media: HTMLMediaElement) => {
+    if (!path || sessionIdRef.current || startPendingRef.current) return
+    startPendingRef.current = true
+    try {
+      const session = await playbackService.startBrowser(path, resumeRequested)
+      sessionIdRef.current = session.sessionId
+      if (resumeRequested && session.resumePositionSeconds > 0) {
+        media.currentTime = session.resumePositionSeconds
+      }
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'No se pudo registrar la reproducción')
+    } finally {
+      startPendingRef.current = false
+    }
+  }, [path, resumeRequested])
+
+  useEffect(() => {
+    if (!playing) return
+    const timer = window.setInterval(() => saveProgress(), 10000)
+    return () => window.clearInterval(timer)
+  }, [playing, saveProgress])
+
+  useEffect(() => () => {
+    const sessionId = sessionIdRef.current
+    const positionSeconds = Math.floor(mediaRef.current?.currentTime ?? 0)
+    if (sessionId) {
+      void playbackService.saveBrowserProgress(sessionId, positionSeconds)
+        .catch((err) => console.error('No se pudo guardar el avance antes de salir del reproductor', err))
+    }
+  }, [])
 
   useEffect(() => {
     if (!src) {
@@ -58,9 +101,19 @@ export function PlayerPage() {
     setExternalMsg(`Lista creada para abrir con ${externalPlayer}.`)
   }
 
-  const playInVlc = () => {
-    launchVlc(src, title)
-    setExternalMsg('Si el navegador lo solicita, confirma la apertura de SVHome Player.')
+  const playInVlc = async () => {
+    if (!path) {
+      setExternalMsg('No se puede registrar VLC porque falta la ruta del archivo.')
+      return
+    }
+    try {
+      const session = await playbackService.prepareVlc(path)
+      if (!session.reportToken) throw new Error('No se pudo preparar el seguimiento de VLC')
+      launchVlc(src, title, session.reportToken, session.resumePositionSeconds)
+      setExternalMsg('Si el navegador lo solicita, confirma la apertura de SVHome Player.')
+    } catch (err) {
+      setExternalMsg(err instanceof ApiClientError ? err.message : 'No se pudo preparar la reproducción en VLC')
+    }
   }
 
   const isVideo = type === 'VIDEO'
@@ -95,6 +148,18 @@ export function PlayerPage() {
             controls
             autoPlay
             onCanPlay={() => setReady(true)}
+            onPlaying={(event) => {
+              setPlaying(true)
+              void startPlaybackTracking(event.currentTarget)
+            }}
+            onPause={(event) => {
+              setPlaying(false)
+              saveProgress(event.currentTarget.currentTime)
+            }}
+            onEnded={() => {
+              setPlaying(false)
+              saveProgress(0)
+            }}
             onError={(event) => setError(mediaPlaybackError(event.currentTarget, 'este video'))}
           >
             Tu navegador no soporta video.
@@ -109,6 +174,18 @@ export function PlayerPage() {
               controls
               autoPlay
               onCanPlay={() => setReady(true)}
+              onPlaying={(event) => {
+                setPlaying(true)
+                void startPlaybackTracking(event.currentTarget)
+              }}
+              onPause={(event) => {
+                setPlaying(false)
+                saveProgress(event.currentTarget.currentTime)
+              }}
+              onEnded={() => {
+                setPlaying(false)
+                saveProgress(0)
+              }}
               onError={(event) => setError(mediaPlaybackError(event.currentTarget, 'este audio'))}
             >
               Tu navegador no soporta audio.
@@ -138,7 +215,7 @@ export function PlayerPage() {
           <button type="button" className="btn" onClick={() => void copyExternalUrl()}>
             Copiar URL del stream
           </button>
-          <button type="button" className="btn" onClick={playInVlc}>
+          <button type="button" className="btn" onClick={() => void playInVlc()}>
             Reproducir en VLC
           </button>
           <button type="button" className="btn" onClick={downloadPlaylist}>

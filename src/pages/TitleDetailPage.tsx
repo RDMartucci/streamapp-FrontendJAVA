@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { titleDetailsService, type TitleDetail, type EpisodeDto } from '../services/title-details'
 import { favoritesService } from '../services/favorites'
+import { playbackService } from '../services/playback'
 import { ApiClientError, resolveServerUrl } from '../lib/api'
 import { downloadM3uPlaylist, launchVlc } from '../lib/external-playback'
 import { parentDirectory } from '../lib/media-path'
@@ -84,10 +85,17 @@ export function TitleDetailPage() {
     navigate(`/player?src=${encodeURIComponent(streamUrl)}&title=${encodeURIComponent(title)}&type=${type}&path=${encodeURIComponent(rawPath)}`)
   }
 
-  const playInVlc = () => {
+  const playInVlc = async () => {
     if (!streamUrl) return
-    setVlcMsg('Si el navegador lo solicita, confirma la apertura de SVHome Player.')
-    launchVlc(streamUrl, title)
+    setVlcMsg('')
+    try {
+      const session = await playbackService.prepareVlc(rawPath)
+      if (!session.reportToken) throw new Error('No se pudo preparar el seguimiento de VLC')
+      setVlcMsg('Si el navegador lo solicita, confirma la apertura de SVHome Player.')
+      launchVlc(streamUrl, title, session.reportToken, session.resumePositionSeconds)
+    } catch (err) {
+      setVlcMsg(err instanceof ApiClientError ? err.message : 'No se pudo preparar la reproducción en VLC')
+    }
   }
 
   const downloadForVlc = () => {
@@ -268,7 +276,7 @@ export function TitleDetailPage() {
               </button>
             )}
             {streamUrl && (
-              <button type="button" className="btn" onClick={playInVlc}>
+              <button type="button" className="btn" onClick={() => void playInVlc()}>
                 ▶ Reproducir en VLC
               </button>
             )}
@@ -308,11 +316,11 @@ export function TitleDetailPage() {
             {metadataMsg && <span className="player-fav-msg">{metadataMsg}</span>}
           </div>
           <p className="muted">
-            Windows requiere instalar el{' '}
+            Windows requiere instalar o actualizar el{' '}
             <a href="/windows/install-vlc-player-bridge.ps1" download="install-vlc-player-bridge.ps1">
               puente de VLC
             </a>{' '}
-            una vez por usuario.
+            una vez por usuario; después se actualizará al iniciar VLC.
           </p>
 
           <div className="gnulahd-grid">

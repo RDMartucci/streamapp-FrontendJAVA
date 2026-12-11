@@ -12,9 +12,11 @@ export function downloadM3uPlaylist(src: string, title: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export function launchVlc(src: string, title: string): void {
+export function launchVlc(src: string, title: string, reportToken: string, resumePositionSeconds: number): void {
   const handler = new URL('streamapp-player://play')
   handler.searchParams.set('url', resolveServerUrl(src))
   handler.searchParams.set('title', title)
+  handler.searchParams.set('reportToken', reportToken)
+  handler.searchParams.set('resumePositionSeconds', String(resumePositionSeconds))
   window.location.assign(handler.toString())
 }

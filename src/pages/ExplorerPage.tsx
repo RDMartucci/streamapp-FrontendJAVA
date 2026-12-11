@@ -30,6 +30,8 @@ export function ExplorerPage() {
   const location = useLocation()
   const [nodes, setNodes] = useState<ExplorerNode[]>([])
   const [configuredRoots, setConfiguredRoots] = useState<string[]>([])
+  const [rootStats, setRootStats] = useState<Awaited<ReturnType<typeof explorerService.stats>>>([])
+  const [statsError, setStatsError] = useState('')
   const [currentPath, setCurrentPath] = useState<string | null>(() => searchParams.get('path'))
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -56,6 +58,12 @@ export function ExplorerPage() {
     try {
       const list = await explorerService.list(path ?? undefined)
       setNodes(list)
+      try {
+        setRootStats(await explorerService.stats())
+        setStatsError('')
+      } catch (statsErr) {
+        setStatsError(statsErr instanceof ApiClientError ? statsErr.message : 'No se pudieron cargar las métricas de carpetas')
+      }
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Error al explorar')
       setNodes([])
@@ -203,6 +211,32 @@ export function ExplorerPage() {
 
       {feedback && <div className={`alert ${feedback.toLowerCase().includes('error') ? 'alert-error' : 'alert-info'}`}>{feedback}</div>}
       {error && <div className="alert alert-error">{error}</div>}
+      {statsError && <div className="alert alert-error">{statsError}</div>}
+
+      {rootStats.length > 0 && (
+        <section className="explorer-source-dashboard" aria-label="Carpetas por fuente">
+          <div className="explorer-source-dashboard-heading">
+            <h2>Fuentes exploradas</h2>
+            <span className="muted">Detectadas en el último escaneo (incluye la raíz) y carpetas que abriste</span>
+          </div>
+          <div className="explorer-source-dashboard-grid">
+            {rootStats.map((stats) => (
+              <article className="explorer-source-card" key={stats.rootPath}>
+                <strong>{getRootNameForPath(stats.rootPath, configuredRoots)}</strong>
+                <span className="muted explorer-source-path">{stats.rootPath}</span>
+                <div>
+                  <strong>{stats.lastScannedAt == null ? '—' : stats.discoveredFolderCount}</strong>
+                  <span>{stats.lastScannedAt == null ? 'Sin escaneo completo' : 'carpetas detectadas'}</span>
+                </div>
+                <div>
+                  <strong>{stats.visitedFolderCount}</strong>
+                  <span>carpetas abiertas</span>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
       {loading ? (
         <div className="muted">Cargando...</div>

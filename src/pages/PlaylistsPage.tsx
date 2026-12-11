@@ -101,6 +101,11 @@ export function PlaylistsPage() {
     navigate(`/player?src=${encodeURIComponent(streamUrl)}&title=${encodeURIComponent(title)}&type=${mediaType}&path=${encodeURIComponent(path)}`)
   }
 
+  const latestPlaylist = playlists.reduce<PlaylistSummaryDto | null>((latest, playlist) =>
+    !latest || new Date(playlist.createdAt).getTime() > new Date(latest.createdAt).getTime()
+      ? playlist
+      : latest, null)
+
   return (
     <div className="page">
       {headerActionsSlot && createPortal(
@@ -108,6 +113,11 @@ export function PlaylistsPage() {
           <span className="context-count">
             {loading ? 'Cargando playlists…' : `${playlists.length} playlists${detail ? ` · ${detail.items.length} elementos` : ''}`}
           </span>
+          {!loading && latestPlaylist && (
+            <span className="context-count">
+              Última: {latestPlaylist.name} · {new Date(latestPlaylist.createdAt).toLocaleString('es-AR')}
+            </span>
+          )}
           {detail ? (
             <>
               <input

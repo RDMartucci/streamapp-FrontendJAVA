@@ -93,9 +93,13 @@ contenido, actor, director, año, género y puntuación mínima. Los filtros de
 metadata son desplegables y sus opciones se obtienen del catálogo del usuario
 mediante `GET /api/library/filter-options`; al completar una actualización se
 vuelven a cargar para incluir metadata recién indexada.
-Las cantidades del hero se recalculan con los resultados de los filtros
-aplicados; las series se cuentan por tarjeta de serie y, al seleccionar una,
-se informa el número de episodios mostrados.
+El hero separa los totales globales del catálogo de los resultados de la
+búsqueda y filtros activos. Las series se cuentan por tarjeta de serie y se
+muestra también el número de archivos locales agrupados como episodios. El
+desglose por temporada usa los conteos de episodios publicados por TMDB para
+series con un identificador TMDB disponible; no representa archivos locales y
+se marca como no disponible cuando faltan datos. Los formatos de audio se
+cuentan por extensión de archivo.
 El botón **Sorpréndeme**, junto a **Actualizar biblioteca** y separado
 visualmente, sugiere al azar un resultado de la selección filtrada completa,
 independientemente de la página actual. Desde la sugerencia se puede abrir el
@@ -127,6 +131,15 @@ colores según el orden de las raíces configuradas. La card no muestra la ruta
 completa; el botón **Abrir carpeta** sigue navegando a la ubicación del archivo
 en el explorador interno. Las cards de series usan como fuente la raíz de uno
 de sus episodios.
+
+En **Explorador**, cada fuente muestra las carpetas encontradas en el último
+escaneo completo (incluida la raíz) y cuántas carpetas se abrieron desde el
+explorador. Las visitas se guardan por usuario. **Mis raíces** muestra el total
+configurado frente al máximo de cinco y permite agregar una raíz. **Favoritos**
+muestra el total, reproducciones iniciadas en navegador y VLC, y acciones para
+reanudar desde la última posición guardada. El avance se actualiza durante la
+reproducción. **Playlists** muestra el total y la playlist creada más
+recientemente.
 
 La pestaña **Reparto** muestra la foto de perfil y, cuando está disponible, el
 personaje interpretado por cada integrante del elenco, con datos obtenidos de
@@ -168,6 +181,22 @@ Para conservar sesiones existentes, las claves de almacenamiento local del
 navegador (incluida `streamapp_token`) y el esquema de base de datos todavía usan el prefijo técnico
 `streamapp`. El protocolo local `streamapp-player://` también se conserva para
 que sigan funcionando las instalaciones existentes del puente de VLC.
+El puente actualizado consulta el estado de VLC en una interfaz HTTP vinculada
+solo a loopback y guarda inicios/posición. Para actualizar una instalación
+existente al nuevo mecanismo automático, ejecuta una vez
+`public/windows/install-vlc-player-bridge.ps1`; el instalador solicitará el
+origen de SVHome (o puede recibirlo como `-ServerOrigin`). No requiere permisos
+de administrador y lo guarda en `%LOCALAPPDATA%\StreamApp\PlayerBridge`.
+
+Al iniciar VLC desde SVHome, el puente consulta
+`/windows/bridge-version.json` en ese origen. Si el SHA-256 publicado difiere,
+descarga el puente, valida su hash y reemplaza la copia local antes de seguir.
+Si no logra actualizar, avisa y continúa con la versión instalada. El origen
+debe servirse por HTTPS; HTTP solo se permite para localhost. La web y la API
+deben compartir el origen configurado para la reproducción.
+Al publicar cambios en el puente, actualiza `version` y `sha256` en
+`public/windows/bridge-version.json`; el hash se obtiene con
+`(Get-FileHash .\public\windows\install-vlc-player-bridge.ps1 -Algorithm SHA256).Hash`.
 
 ## Scripts
 
